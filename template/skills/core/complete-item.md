@@ -26,6 +26,9 @@ terminal statuses, `on_terminal`), `completion.log`,
    - `retain` — leave it in place.
 6. Report the log line, the final disposition of the note, and every path
    touched.
+   Then commit the files this procedure wrote, with a message naming
+   the completed item and its terminal status, following the version-control rules in `AGENTS.md`. If you
+   cannot run git, skip the commit: sync records the change.
 
 Logging always precedes deletion or archiving. If you cannot write the log
 for any reason, do not delete or archive the note — report the failure

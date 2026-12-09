@@ -1,0 +1,25 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/scripts/sync.sh\" --auto",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "nohup sh \"$CLAUDE_PROJECT_DIR/scripts/sync.sh\" --auto >/dev/null 2>&1 &"
+          }
+        ]
+      }
+    ]
+  }
+}

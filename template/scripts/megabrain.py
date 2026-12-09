@@ -968,6 +968,107 @@ def _contract_review(inst: Instance, out):
         )
 
 
+# ---- Item 7: synchronization ----------------------------------------------
+
+SYNC_CONFLICT_LOG = "megabrain-sync-conflicts.log"
+LARGE_FILE_BYTES = 5 * 1024 * 1024
+DRAFT_NAME = re.compile(r"(^|[-_.])(draft|scratch|tmp|temp|wip|untitled|copy)([-_.]|$)", re.I)
+
+
+def _git_dir(inst: Instance):
+    try:
+        return Path(_git(inst.root, "rev-parse", "--absolute-git-dir").strip())
+    except ReviewError:
+        candidate = inst.root / ".git"
+        return candidate if candidate.is_dir() else None
+
+
+@check("sync-conflicts", 7, since="0.4.0")
+def _sync_conflicts(inst: Instance, out):
+    """An unresolved sync conflict on this clone [G-8]."""
+    git_dir = _git_dir(inst)
+    if git_dir is None:
+        return
+    log = git_dir / SYNC_CONFLICT_LOG
+    if log.is_file() and log.stat().st_size > 0:
+        out.append(
+            Finding(
+                "WARN",
+                "G-8",
+                "sync-conflicts",
+                f"a sync conflict is unresolved on this clone (.git/{SYNC_CONFLICT_LOG}); "
+                "follow skills/core/sync.md",
+            )
+        )
+
+
+@check("sync-hygiene", 7, since="0.4.0")
+def _sync_hygiene(inst: Instance, out):
+    """Files sync would push that probably should not leave the machine [G-7].
+
+    Sync commits everything git does not ignore, so .gitignore is the only
+    filter. Large files and root-level files with draft-like names are the
+    two shapes that most often turn out to be accidents.
+    """
+    try:
+        listing = _git(inst.root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    except ReviewError:
+        return
+    for rel in sorted(set(filter(None, listing.split("\0")))):
+        path = inst.root / rel
+        if not path.is_file():
+            continue
+        size = path.stat().st_size
+        if size > LARGE_FILE_BYTES:
+            out.append(
+                Finding(
+                    "WARN",
+                    "G-7",
+                    "sync-hygiene",
+                    f"{rel} is {size // (1024 * 1024)} MB and is synced to every clone; ignore it if it should stay local",
+                )
+            )
+        if "/" not in rel and DRAFT_NAME.search(Path(rel).stem):
+            out.append(
+                Finding(
+                    "WARN",
+                    "G-7",
+                    "sync-hygiene",
+                    f"{rel} looks like a draft and is synced to every clone; move it into a declared directory, ignore it, or delete it",
+                )
+            )
+
+
+@check("sync-hooks", 7, since="0.4.0")
+def _sync_hooks(inst: Instance, out):
+    """Claude Code hooks, when configured, run the sync script [G-10]."""
+    path = inst.root / ".claude" / "settings.json"
+    if not path.is_file():
+        return
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        out.append(Finding("WARN", "G-10", "sync-hooks", f".claude/settings.json is unreadable: {exc}"))
+        return
+    hooks = settings.get("hooks") if isinstance(settings, dict) else None
+    hooks = hooks if isinstance(hooks, dict) else {}
+    for event in ("SessionStart", "Stop"):
+        commands = [
+            str(h.get("command", ""))
+            for group in hooks.get(event, []) if isinstance(group, dict)
+            for h in group.get("hooks", []) if isinstance(h, dict)
+        ]
+        if not any("scripts/sync.sh" in c for c in commands):
+            out.append(
+                Finding(
+                    "WARN",
+                    "G-10",
+                    "sync-hooks",
+                    f".claude/settings.json has no {event} hook running scripts/sync.sh",
+                )
+            )
+
+
 # --------------------------------------------------------------------------
 # Contract review [G-3]
 #

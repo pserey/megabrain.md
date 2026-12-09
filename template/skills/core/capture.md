@@ -28,6 +28,9 @@ Manifest values this procedure depends on: `entities` (the
    nothing in the brain relates yet, say that plainly instead of forcing a
    connection.
 5. Report the created path and the metadata you set.
+   Then commit the files this procedure wrote, with a message naming
+   the captured piece, following the version-control rules in `AGENTS.md`. If you
+   cannot run git, skip the commit: sync records the change.
 
 A capture never creates a work item or durable entity as a side effect —
 that requires an explicit request. Captures are never logged to the

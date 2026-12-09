@@ -2,7 +2,7 @@
 dist/
 
 # Harness-specific local state
-.claude/
+/.claude/
 .codex/
 .cursor/
 .opencode/

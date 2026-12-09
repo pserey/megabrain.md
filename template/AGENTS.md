@@ -31,6 +31,7 @@ file write it covers.
 | Setting up this brain for the first time, "set up my brain", "I'm new here", "make this mine", "onboard me" | `skills/core/onboard.md` |
 | Starting to track something new, adding a domain or entity type, setting up an integration | `skills/core/extend-brain.md` |
 | Upgrading this brain, moving to a newer spec version, installing a release | `skills/core/upgrade.md` |
+| Syncing this brain, "push my changes", "is this machine up to date", turning sync on or off, a sync conflict | `skills/core/sync.md` |
 | Reviewing or approving changes to how the brain works, "what changed in the rules", "approve the pending changes", `contract-review` warnings | `skills/core/review-contract.md` |
 
 ## The re-read rule
@@ -70,11 +71,18 @@ improvise a procedure.
 
 ## Version control
 
-- You may commit changes to the **content layer** freely: notes, journals,
-  logs, archives.
-- You must not commit changes to the **contract layer** — `megabrain.md`,
-  `AGENTS.md`, anything in `skills/` — without the user's explicit approval
-  in the moment. Leave such changes in the working tree and summarize what
-  changed so the user can review and commit.
+- Every change is committed and synchronized, contract layer included. When
+  a procedure finishes writing and you can run git, commit what it wrote
+  with a message saying what changed; changes nobody commits are swept up
+  by sync as `sync:` commits.
+- The **contract layer** — `megabrain.md`, `AGENTS.md`, anything in
+  `skills/`, `CLAUDE.md`, `.claude/settings.json` — stays human-owned
+  through review, not through withholding commits. When you change it, tell
+  the user it awaits their review. Never approve a review on the user's
+  behalf: `.megabrain/reviewed.json` changes only on their explicit word, in
+  the moment.
+- If `.git/megabrain-sync-conflicts.log` exists, a sync conflict is
+  unresolved on this machine. Tell the user before doing anything else, and
+  resolve it through `skills/core/sync.md` when they agree.
 - When committing, add a trailer identifying the harness actually running
   this session, not a hardcoded name.

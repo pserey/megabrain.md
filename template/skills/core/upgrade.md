@@ -7,7 +7,9 @@ run an upgrade themselves.
 
 This procedure edits the contract layer. Leave every change uncommitted and
 summarize it for the user to review — never commit manifest, `AGENTS.md`,
-skills, or lock changes without explicit approval in the moment.
+skills, or lock changes without explicit approval in the moment. The upgrade
+is the one contract change that is held back from sync until it is
+reviewed, because a half-applied upgrade must never reach another machine.
 
 Manifest values this procedure depends on: `spec_version`. Everything else it
 needs comes from `.megabrain/lock.json`, which is the authoritative anchor for
@@ -55,11 +57,26 @@ order.
 
 Report the chain you computed before executing it.
 
-## 4. Gate on a clean working tree
+## 4. Pause sync and gate on a clean working tree
 
-Run `git status --porcelain`. If it returns anything, stop and tell the user
-which files are dirty. The upgrade rewrites managed files and relies on git
-history as the only backup, so it must not run over uncommitted work.
+If the instance ships `scripts/sync.sh`, bring this clone up to date and
+then stop sync for the duration of the upgrade:
+
+```
+scripts/sync.sh
+scripts/sync.sh --pause
+scripts/sync.sh --status
+```
+
+Wait until `--status` reports `running: no`. While sync is paused no timer
+or hook can commit and push a half-applied upgrade to the other machines,
+and the rollback in step 9 stays local. If the first command reports an
+unresolved conflict, stop: resolve it through `skills/core/sync.md` first.
+An instance without `scripts/sync.sh` has no sync to pause.
+
+Then run `git status --porcelain`. If it returns anything, stop and tell the
+user which files are dirty. The upgrade rewrites managed files and relies on
+git history as the only backup, so it must not run over uncommitted work.
 
 ## 5. Check conformance before migrating
 
@@ -189,5 +206,18 @@ Tell the user:
 - the rollback tag, and the command that would undo the upgrade;
 - the result of the final conformance check.
 
-Leave everything uncommitted. The upgrade rewrote the contract layer, and that
-is the user's to review and commit.
+Leave everything uncommitted, and leave sync paused. The upgrade rewrote the
+contract layer, and that is the user's to review. When the user approves the
+upgrade:
+
+```
+git add -A && git commit -m "upgrade: megabrain <current> to <target>"
+python3 scripts/megabrain.py review approve
+git add .megabrain/reviewed.json && git commit -m "review: approve the upgrade to <target>"
+scripts/sync.sh --resume
+scripts/sync.sh
+```
+
+If the user rejects it instead, roll back with the command of step 9 and then
+`scripts/sync.sh --resume`. Either way, never resume sync while the upgrade
+is still uncommitted.

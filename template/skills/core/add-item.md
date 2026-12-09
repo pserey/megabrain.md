@@ -30,3 +30,6 @@ status vocabularies), `domains`, `fields`, `timezone`,
    cause a materially wrong capture. Otherwise create the note immediately
    with a concise description beneath the frontmatter.
 5. Report the created path and the metadata you set.
+   Then commit the files this procedure wrote, with a message naming
+   the item, following the version-control rules in `AGENTS.md`. If you
+   cannot run git, skip the commit: sync records the change.

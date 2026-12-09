@@ -8,9 +8,10 @@ extension with an interview in front: everything you build goes through
 the same rules as `extend-brain`, one decision procedure with two entry
 points.
 
-This procedure edits the contract layer. Leave all changes uncommitted and
-summarize them for the user to review — never commit manifest, `AGENTS.md`,
-or skills changes without explicit approval in the moment.
+This procedure edits the contract layer. When it finishes, commit the
+changes, summarize them, and tell the user they await review through
+`skills/core/review-contract.md`. Never approve that review yourself: the
+review marker moves only on the user's explicit word in the moment.
 
 Manifest values this procedure depends on: all of them. Read `megabrain.md`
 in full before changing anything. Everything else this procedure needs
@@ -119,5 +120,13 @@ user should feel necessities emerge from real use; when week-three
 friction arrives, it lands on a suggestion that already fits how they
 work instead of a blank menu.
 
-Leave everything uncommitted for review. The manifest and the new
-directories are the user's to commit.
+Then ask one more question: does the user keep this brain on more than
+one machine? If so, tell them that automatic sync commits and pushes every
+change within a few minutes, and offer to turn it on for this machine
+through `skills/core/sync.md` (each machine opts in separately). If you
+cannot run commands, give them the command from that procedure instead.
+
+Commit the build with a message naming it as the onboarding. The manifest
+and every procedure it touched are now pending review: tell the user, and
+point them at `skills/core/review-contract.md`. The approval they gave the
+proposal was for the plan, not for the files as written.

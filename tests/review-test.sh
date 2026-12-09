@@ -86,6 +86,33 @@ echo "uncommitted" >> "$I/megabrain.md"
 mb review approve --root "$I" --from-head >/dev/null
 check "--from-head ignores uncommitted edits" sh -c "python3 '$I/scripts/megabrain.py' review status --root '$I' | grep -q '^changed  megabrain.md'"
 
+# --- the sync checks ---------------------------------------------------------
+
+doctor_sync() { python3 "$I/scripts/megabrain.py" doctor --root "$I" --spec-version 0.4.0 --only "$1"; }
+
+cp "$repo_root/template/.claude/settings.json" "$I/.claude/settings.json"
+check "a fresh install ships hooks that run sync" sh -c "
+    python3 '$I/scripts/megabrain.py' doctor --root '$I' --spec-version 0.4.0 --only sync-hooks | grep -q '^PASS  conforms to 0.4.0\$'"
+check "  ...and tracks the hook file" git -C "$I" ls-files --error-unmatch .claude/settings.json
+cp "$I/.claude/settings.json" "$work/settings.json"
+echo '{"hooks": {}}' > "$I/.claude/settings.json"
+check "sync-hooks warns when the hooks are gone" sh -c "
+    python3 '$I/scripts/megabrain.py' doctor --root '$I' --spec-version 0.4.0 --only sync-hooks | grep -q 'no Stop hook'"
+cp "$work/settings.json" "$I/.claude/settings.json"
+
+echo "notes" > "$I/meeting-draft.md"
+check "sync-hygiene warns about a draft at the root" sh -c "
+    python3 '$I/scripts/megabrain.py' doctor --root '$I' --spec-version 0.4.0 --only sync-hygiene | grep -q 'meeting-draft.md looks like a draft'"
+echo "meeting-draft.md" >> "$I/.git/info/exclude"
+check "  ...but not once it is ignored" sh -c "
+    ! python3 '$I/scripts/megabrain.py' doctor --root '$I' --spec-version 0.4.0 --only sync-hygiene | grep -q 'meeting-draft'"
+
+echo "conflicting files:" > "$I/.git/megabrain-sync-conflicts.log"
+check "sync-conflicts warns while the conflict log exists" sh -c "
+    python3 '$I/scripts/megabrain.py' doctor --root '$I' --spec-version 0.4.0 --only sync-conflicts | grep -q 'sync conflict is unresolved'"
+check "  ...without failing conformance" doctor_sync sync-conflicts
+rm "$I/.git/megabrain-sync-conflicts.log"
+
 echo ""
 if [ "$failures" -gt 0 ]; then
     echo "$failures check(s) failed"

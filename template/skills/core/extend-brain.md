@@ -4,9 +4,10 @@ Use this procedure for any request to start tracking something the brain
 does not yet track: a new domain, a new kind of entity, a new integration,
 or a new recurring operation.
 
-This procedure edits the contract layer. Leave all changes uncommitted and
-summarize them for the user to review — never commit manifest, `AGENTS.md`,
-or skills changes without explicit approval in the moment.
+This procedure edits the contract layer. When it finishes, commit the
+changes, summarize them, and tell the user they await review through
+`skills/core/review-contract.md`. Never approve that review yourself: the
+review marker moves only on the user's explicit word in the moment.
 
 Manifest values this procedure depends on: all of them. Read `megabrain.md`
 in full before changing anything.

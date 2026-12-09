@@ -1,5 +1,7 @@
-# Harness-specific local state
-.claude/
+# Harness-specific local state. The one exception is the Claude Code hook
+# configuration, which runs scripts/sync.sh and is shared by every clone.
+.claude/*
+!.claude/settings.json
 .codex/
 .cursor/
 .opencode/
