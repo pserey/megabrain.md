@@ -1,6 +1,6 @@
 # The megabrain specification
 
-**Version:** 0.4.0 · **Status:** Unreleased · **Format:** Normative
+**Version:** 0.4.0 · **Status:** Released 2026-12-09 · **Format:** Normative
 
 A megabrain is a git repository of plain Markdown files that a person keeps as their second brain, and that AI agents read and write as a first-class client. This document specifies what makes a repository *a megabrain* rather than a folder of notes: the invariants, the schema, the agent runtime contract, and the points at which two instances may legitimately differ.
 

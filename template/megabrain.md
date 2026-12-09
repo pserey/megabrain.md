@@ -1,5 +1,5 @@
 ---
-spec_version: "0.3.0"
+spec_version: "0.4.0"
 timezone: UTC
 filename_date_format: YYYY-MM-DD
 filename_exceptions:
