@@ -1,5 +1,5 @@
 #!/bin/sh
-# megabrain sync [G-6].
+# megabrain sync [G-8].
 #
 # Records the working tree as a sync commit, integrates the remote with a
 # rebase, and pushes. Run by an OS timer (see sync-install.sh), by harness
@@ -17,20 +17,20 @@
 #   scripts/sync.sh --pause    stop every sync in this clone until --resume
 #   scripts/sync.sh --resume   undo --pause
 #
-# Per-clone switch [G-9]:   git config megabrain.sync auto   (or off)
+# Per-clone switch [G-11]:   git config megabrain.sync auto   (or off)
 # Per-clone host name:      git config megabrain.host <name> (optional)
 #
 # State kept inside .git/, so none of it can ever be committed:
 #   megabrain-sync.lock/            held while a sync runs
 #   megabrain-sync.paused           present while sync is paused
 #   megabrain-sync-conflicts.log    present only while a conflict is
-#                                   unresolved [G-8]; see skills/core/sync.md
+#                                   unresolved [G-10]; see skills/core/sync.md
 #
 # Exit status (explicit runs): 0 synced or nothing to do, 1 failed (offline,
 # auth, commit error), 2 usage or environment error, 3 blocked (paused,
 # another sync running, an unresolved conflict, an operation in progress).
 # With --auto the exit status is always 0: a timer or hook must never be
-# interrupted by a sync problem [G-10].
+# interrupted by a sync problem [G-12].
 
 set -u
 
@@ -167,7 +167,7 @@ fi
 
 # ---- 1. record -------------------------------------------------------------
 
-# Everything not ignored is staged [G-7]: a sync commit is a record of the
+# Everything not ignored is staged [G-9]: a sync commit is a record of the
 # working tree, not a curated change. --no-verify because a commit hook that
 # prompts or rejects would stall the timer forever.
 git add -A || {
@@ -195,7 +195,7 @@ tracking="refs/remotes/$remote/$remote_branch"
 side_branch="sync/$host"
 
 # While a conflict is unresolved, keep handing work over on the side branch
-# and leave the main branch alone; the agent resolves it [G-8].
+# and leave the main branch alone; the agent resolves it [G-10].
 park() {
     if git push -q --force "$remote" "HEAD:refs/heads/$side_branch" 2>/dev/null; then
         return 0

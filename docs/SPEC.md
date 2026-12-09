@@ -1,6 +1,6 @@
 # The megabrain specification
 
-**Version:** 0.3.0 · **Status:** Released 2026-07-31 · **Format:** Normative
+**Version:** 0.4.0 · **Status:** Unreleased · **Format:** Normative
 
 A megabrain is a git repository of plain Markdown files that a person keeps as their second brain, and that AI agents read and write as a first-class client. This document specifies what makes a repository *a megabrain* rather than a folder of notes: the invariants, the schema, the agent runtime contract, and the points at which two instances may legitimately differ.
 
@@ -32,7 +32,11 @@ Requirement identifiers are stable across revisions. A requirement that is remov
 
 **Manifest** — the file in which an instance declares itself.
 
-**Contract layer** — the files that define behavior rather than record content: the manifest, the agent root, procedures, and managed tooling (§15).
+**Contract layer** — the files that define behavior rather than record content: the manifest, the agent root, procedures, harness shims, and managed tooling (§15).
+
+**Review marker** — the record of the contract layer's approved content, at `.megabrain/reviewed.json` (§11.2).
+
+**Sync commit** — a commit made by the sync script to record the working tree, as opposed to a commit an agent or the user writes to describe a change (§11.3).
 
 **Managed file** — a file shipped by the standard and replaced wholesale on upgrade (§15.1).
 
@@ -59,7 +63,7 @@ The test for placing any concept: *does an agent working in another instance nee
 
 These are the requirements that break interoperability when violated.
 
-**[C-1] Plain Markdown and YAML, under git.** An instance MUST be a git repository. All entity content MUST be UTF-8 Markdown files with YAML frontmatter. An instance MUST NOT require a database, an application, a build step, or an import step to be read or written. Git history is both the version history and the sync mechanism.
+**[C-1] Plain Markdown and YAML, under git.** An instance MUST be a git repository. All entity content MUST be UTF-8 Markdown files with YAML frontmatter. An instance MUST NOT require a database, an application, a build step, or an import step to be read or written. Git history is both the version history and the sync mechanism (§11.3).
 
 **[C-2] Files are the source of truth.** A conforming reader MUST be able to reconstruct the full state of the brain from the working tree alone. Any cache, index, or rendered view MUST be derivable from the notes (see §5.7).
 
@@ -309,7 +313,7 @@ The manifest is the seam between the standard and the instance. It is the single
 3. **Dispatch table** — intent to procedure file, with several phrasings per row ([R-6]).
 4. **The re-read rule** — [R-4] and [R-5], stated in substance.
 5. **Working rules** — the fallback behavior when no row matches ([R-7]), including the write-safety rules of §8.4.
-6. **Version control** — the content/contract split of §11.
+6. **Version control** — the commit, review, and synchronization rules of §11.
 
 **[R-18]** Instance-specific configuration, vocabularies, and domain knowledge MUST NOT appear in `AGENTS.md`. They belong in the manifest, in background-context notes, or in procedures. Two conforming instances' `AGENTS.md` files MUST differ only in their dispatch rows.
 
@@ -394,17 +398,41 @@ An integration with no declared write policy MUST be treated as `read_only`.
 
 ## 11. Version control contract
 
+### 11.1 Commits
+
 **[G-1]** The repository MUST be a git repository, and the working tree MUST be the source of truth ([C-2]).
 
-**[G-2]** An agent MAY commit changes to the **content layer**: notes, logs, journals, archives.
-
-**[G-3]** An agent MUST NOT commit changes to the **contract layer** — the manifest, `AGENTS.md`, procedures, the archetype declarations, or the schema — without the user's explicit approval in the moment. Such changes SHOULD be left in the working tree with a summary of what changed, for the user to review.
+**[G-2]** An agent MAY commit changes to any layer. An agent SHOULD commit what a procedure wrote when that procedure finishes, with a message describing the change, so that history carries intent even where sync commits ([G-9]) carry the rest.
 
 **[G-4]** Commits made by an agent SHOULD identify the agent, using a trailer naming the harness actually running rather than a hardcoded name.
 
 **[G-5]** Environment-specific workarounds — sandbox quirks, lock-file handling, platform-specific commands — MUST NOT appear in this specification or in any core procedure. They belong in instance-local notes.
 
-> **Rationale (non-normative).** [G-3] is what keeps the contract human-owned. An agent that can silently commit a change to its own instructions can drift the instance without review, and the drift is invisible precisely because it is committed.
+### 11.2 Review of the contract layer
+
+**[G-3]** Changes to the contract layer MAY be committed and synchronized like any other change. The contract layer stays human-owned through review: an agent MUST NOT advance the review marker ([G-6]) without the user's explicit approval, in the moment, of the specific changes being approved. An agent that changes the contract layer SHOULD tell the user the change awaits review.
+
+**[G-6]** An instance MUST carry a review marker at `.megabrain/reviewed.json` mapping every file of the **reviewed set** to the git blob id of its approved content. The reviewed set is the manifest, `AGENTS.md`, every file under the declared skills root, and every tracked harness shim ([R-2]) — including harness configuration that runs commands. Files git ignores are not in the reviewed set: they never leave the clone. Managed tooling is outside it, because the lock file ([D-4]) already records its approved state.
+
+**[G-7]** The conformance checker MUST report every file of the reviewed set that is added, changed, or removed relative to the review marker. A pending review is a warning, not a violation.
+
+> **Rationale (non-normative).** Up to 0.3.0, [G-3] kept the contract human-owned by forbidding agents to commit it: contract changes waited in the working tree for the user. On one machine that works. Across several, it strands exactly the changes that matter most on whichever machine made them, and an instance that syncs automatically ([G-8]) commits them anyway. The marker moves the gate from *committing* to *approving*. Drift remains visible — the original reason for [G-3] — because anything that differs from the marker is reported until a human approves it. Blob ids rather than commit ids, because the sync script rebases unpushed commits and a commit id would not survive that; blob ids rather than plain content hashes, because git keeps the blobs, so the approved content can be shown again in a diff.
+
+### 11.3 Synchronization
+
+**[G-8]** An instance MUST ship a sync script as a managed file. One run of it MUST, in order: record the working tree as a sync commit ([G-9]); integrate the remote branch by rebasing onto it; and push. A run MUST NOT wait for input, and MUST hold a per-clone lock so that two runs never overlap.
+
+**[G-9]** A sync commit MUST stage every change git does not ignore, and its message MUST begin `sync: ` followed by an identifier of the machine. `.gitignore` is therefore the only filter on what leaves a machine: an instance SHOULD ignore anything that must stay local, and the conformance checker SHOULD warn about files that look like accidents — large files, drafts at the root.
+
+**[G-10]** When integration conflicts, the sync script MUST NOT resolve the conflict and MUST NOT leave an integration in progress. It MUST abort, push the clone's work to a branch `sync/<machine>` so that nothing is stranded, and record the conflict in a per-clone file that is never committed. That file MUST exist only while a conflict is unresolved, so that its presence alone tells an agent there is work to do. Until it is removed, the script MUST NOT integrate or push the main branch, and SHOULD keep pushing the clone's work to `sync/<machine>`.
+
+**[G-11]** Automatic sync MUST be opt-in per clone, recorded in the clone's git configuration (`megabrain.sync`), and off by default. It MUST NOT be declared in the manifest: the manifest is shared by every clone, and the choice belongs to each machine.
+
+**[G-12]** Automatic sync MAY be triggered by an operating-system scheduler, registered by a managed installer script, and by harness hooks, which are harness shims ([R-15]). A triggered run MUST be silent when the clone has not opted in, and MUST NOT report failure to its trigger: an unreachable remote is retried on the next run, and a conflict is reported through [G-10].
+
+**[G-13]** The sync script MUST support pausing all runs in a clone, including explicit ones. The upgrade procedure MUST pause sync before its rollback point and MUST NOT resume it while the upgrade is uncommitted ([D-13]).
+
+> **Rationale (non-normative).** Git was always the sync mechanism ([C-1]), but deciding when to use it was left to whichever agent or person last touched the brain. In practice that meant reopening a closed laptop to push. The script takes the decision away from agents altogether — no instruction in `AGENTS.md` can push from a machine that was switched off mid-session, but a timer that has already run can. Sync commits are a record of the working tree, not curated history, which is why [G-2] still asks procedures for meaningful commits.
 
 ## 12. Frontend and canonical views
 
@@ -491,7 +519,7 @@ An instance is created from a distribution of this specification and is expected
 
 **[D-12]** Upgrades MUST be executed by an agent following a core procedure — conventionally `upgrade` — reachable from the dispatch table in `AGENTS.md`. The specification defines no non-agent upgrade path: the agent is the primary operator of an instance.
 
-**[D-13]** Before applying any migration, the procedure MUST verify that the working tree is clean and MUST create a rollback tag identifying the upgrade (conventionally `pre-upgrade-<to-version>`).
+**[D-13]** Before applying any migration, the procedure MUST pause synchronization where the instance has it ([G-13]), MUST verify that the working tree is clean, and MUST create a rollback tag identifying the upgrade (conventionally `pre-upgrade-<to-version>`).
 
 **[D-14]** Migration packs MUST be applied strictly in version order, from the version recorded in the lock file to the target version, one pack per intervening release.
 
@@ -503,7 +531,7 @@ An instance is created from a distribution of this specification and is expected
 
 ### 15.5 The conformance checker
 
-**[D-18]** An instance MUST ship a conformance checker as a managed script. The checker MUST validate items 1–6 of §16 against the `spec_version` declared in the manifest, so that a partially upgraded instance reports against the version it actually satisfies. For item 6 the checker compares managed files against the lock-file hashes and MUST report drifted files without failing conformance on their content.
+**[D-18]** An instance MUST ship a conformance checker as a managed script. The checker MUST validate items 1–7 of §16 against the `spec_version` declared in the manifest, so that a partially upgraded instance reports against the version it actually satisfies. For item 6 the checker compares managed files against the lock-file hashes and MUST report drifted files without failing conformance on their content.
 
 **[D-19]** The checker MUST report every violation by its requirement identifier and MUST exit non-zero on any MUST-level violation.
 
@@ -519,14 +547,15 @@ An instance conforms to this specification when it satisfies every **MUST** requ
 
 A conformance check consists of:
 
-1. **Structure** — a git repository of Markdown notes with a `megabrain.md` manifest, an `AGENTS.md` at the root following the skeleton of [R-17], and a `.megabrain/lock.json` lock file ([C-1], [C-3], [M-1], [D-4]).
+1. **Structure** — a git repository of Markdown notes with a `megabrain.md` manifest, an `AGENTS.md` at the root following the skeleton of [R-17], a `.megabrain/lock.json` lock file, and a `.megabrain/reviewed.json` review marker ([C-1], [C-3], [M-1], [D-4], [G-6]).
 2. **Declaration** — every note directory declared with an archetype; every status vocabulary declared with terminal statuses; every procedure-required configuration value present in the manifest ([A-0], [L-1], [M-2], [M-3]).
 3. **Schema** — every entity note carries a declared `domain` and a `date_added`; every note in a status-bearing archetype carries a declared `status`; every `declared`-type key resolves against the manifest; no note carries a reserved key with a non-reserved meaning ([S-1], [S-2], [S-9], [S-16], [S-17]).
 4. **Views** — the applicable canonical views MUST be computable from frontmatter alone ([V-2]); the checker verifies this by computing them. For the two views required of every instance this reduces to the key checks of item 3; views depending on `due` are checked only where `due` is declared.
 5. **Extension** — every note directory is declared, and the instance ships an extension procedure reachable from the dispatch table ([E-1], [E-4]).
-6. **Contract portability** — no core procedure contains a value that would differ in another instance ([R-10], [M-3]). Verified mechanically by comparing managed-file hashes against the release ([D-4]): a managed file byte-identical to its release cannot contain instance configuration. Reading the procedures is required only for files whose hash differs.
+6. **Contract portability** — no core procedure contains a value that would differ in another instance ([R-10], [M-3]). Verified mechanically by comparing managed-file hashes against the release ([D-4]): a managed file byte-identical to its release cannot contain instance configuration. Reading the procedures is required only for files whose hash differs. Contract-layer files that differ from the review marker are reported as warnings ([G-7]).
+7. **Synchronization** — warnings only: an unresolved sync conflict on this clone ([G-10]), files that sync would push but that look like accidents ([G-9]), and harness hook configuration that no longer runs the sync script ([G-12]).
 
-Items 1–6 are mechanically checkable; item 6 degrades to reading the procedures only for managed files that have drifted.
+Items 1–7 are mechanically checkable; item 6 degrades to reading the procedures only for managed files that have drifted.
 
 ## Appendix A — Illustrative frontmatter (non-normative)
 
@@ -604,10 +633,11 @@ Their manifests differ in every value and in no key.
 
 ## Appendix C — Out of scope (non-normative)
 
-This specification does not define, and MUST NOT be extended to define: any person's domain vocabulary; the content of context notes; any particular integration's API usage; the language prose is written in; a frontend's plugins, themes, or query syntax; a note-editing UI; a synchronization service; conflict resolution beyond what git provides; or any environment-specific instruction.
+This specification does not define, and MUST NOT be extended to define: any person's domain vocabulary; the content of context notes; any particular integration's API usage; the language prose is written in; a frontend's plugins, themes, or query syntax; a note-editing UI; a synchronization transport other than git, or a hosted synchronization service; conflict resolution beyond what git provides and [G-10] describes; or any environment-specific instruction.
 
 ## Changelog
 
 - **0.1.0** — initial release. Extracted from a working instance spanning engineering, graduate study, and personal-health domains, and refined through two annotation rounds before release.
 - **0.2.0** — Added §15 Distribution and upgrades: the managed/instance ownership boundary, the lock file, migration packs, the agent-executed upgrade procedure, the conformance checker, and the release policy. Conformance renumbered to §16.
 - **0.3.0** — Added [A-11]: a dated series is one whose entries are uniquely identified by the date they cover, with §5.8 *Choosing an archetype* as the non-normative decision procedure. Removed the misleading `meetings/` dated-series examples — meetings are captured external in the common case. The template gains an `onboard` core procedure: bulk extension with an interview in front, built on §5.8.
+- **0.4.0** — §11 split into commits, review of the contract layer, and synchronization. [G-3] no longer forbids agents to commit the contract layer: contract changes are committed and synchronized like any other, and stay human-owned through the review marker of [G-6] and [G-7]. Added [G-8]–[G-13]: a managed sync script that records, rebases, and pushes; sync commits; non-blocking conflict handling on a `sync/<machine>` branch; a per-clone opt-in; OS-scheduler and harness-hook triggers; and pausing, which [D-13] now requires of the upgrade. The template gains `sync` and `review-contract` core procedures, Claude Code hooks, and an installer for timers on Linux, macOS, and Windows.

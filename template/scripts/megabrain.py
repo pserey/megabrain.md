@@ -32,7 +32,7 @@ MANIFEST_PATH = Path("megabrain.md")
 AGENTS_PATH = Path("AGENTS.md")
 REVIEW_PATH = Path(".megabrain/reviewed.json")
 
-# The reviewed set of the contract layer [G-3]: the manifest, the agent root,
+# The reviewed set of the contract layer [G-6]: the manifest, the agent root,
 # every procedure under the declared skills root, and the harness shims that
 # shape what an agent does -- hook configuration above all, since it runs
 # commands. Managed tooling is covered by the lock hashes instead.
@@ -497,16 +497,16 @@ def _lock_present(inst: Instance, out):
 def _review_marker(inst: Instance, out):
     path = inst.root / REVIEW_PATH
     if not path.is_file():
-        out.append(Finding("MUST", "G-3", "review-marker", ".megabrain/reviewed.json is missing"))
+        out.append(Finding("MUST", "G-6", "review-marker", ".megabrain/reviewed.json is missing"))
         return
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        out.append(Finding("MUST", "G-3", "review-marker", f".megabrain/reviewed.json is unreadable: {exc}"))
+        out.append(Finding("MUST", "G-6", "review-marker", f".megabrain/reviewed.json is unreadable: {exc}"))
         return
     if not isinstance(data, dict) or not isinstance(data.get("files"), dict):
         out.append(
-            Finding("MUST", "G-3", "review-marker", ".megabrain/reviewed.json has no 'files' map of path to blob id")
+            Finding("MUST", "G-6", "review-marker", ".megabrain/reviewed.json has no 'files' map of path to blob id")
         )
 
 
@@ -948,7 +948,7 @@ def _managed_hashes(inst: Instance, out):
 
 @check("contract-review", 6, since="0.4.0")
 def _contract_review(inst: Instance, out):
-    """Report contract-layer files that differ from the review marker [G-3].
+    """Report contract-layer files that differ from the review marker [G-7].
 
     Pending review is a warning, not a violation: synchronized contract
     changes are expected, and the marker exists to keep them visible until
@@ -960,11 +960,11 @@ def _contract_review(inst: Instance, out):
     try:
         pending = review_pending(inst, reviewed)
     except ReviewError as exc:
-        out.append(Finding("WARN", "G-3", "contract-review", f"could not compare against the marker: {exc}"))
+        out.append(Finding("WARN", "G-7", "contract-review", f"could not compare against the marker: {exc}"))
         return
     for state, rel in pending:
         out.append(
-            Finding("WARN", "G-3", "contract-review", f"{rel} is {state} since the last review; awaiting approval")
+            Finding("WARN", "G-7", "contract-review", f"{rel} is {state} since the last review; awaiting approval")
         )
 
 
@@ -985,7 +985,7 @@ def _git_dir(inst: Instance):
 
 @check("sync-conflicts", 7, since="0.4.0")
 def _sync_conflicts(inst: Instance, out):
-    """An unresolved sync conflict on this clone [G-8]."""
+    """An unresolved sync conflict on this clone [G-10]."""
     git_dir = _git_dir(inst)
     if git_dir is None:
         return
@@ -994,7 +994,7 @@ def _sync_conflicts(inst: Instance, out):
         out.append(
             Finding(
                 "WARN",
-                "G-8",
+                "G-10",
                 "sync-conflicts",
                 f"a sync conflict is unresolved on this clone (.git/{SYNC_CONFLICT_LOG}); "
                 "follow skills/core/sync.md",
@@ -1004,7 +1004,7 @@ def _sync_conflicts(inst: Instance, out):
 
 @check("sync-hygiene", 7, since="0.4.0")
 def _sync_hygiene(inst: Instance, out):
-    """Files sync would push that probably should not leave the machine [G-7].
+    """Files sync would push that probably should not leave the machine [G-9].
 
     Sync commits everything git does not ignore, so .gitignore is the only
     filter. Large files and root-level files with draft-like names are the
@@ -1023,7 +1023,7 @@ def _sync_hygiene(inst: Instance, out):
             out.append(
                 Finding(
                     "WARN",
-                    "G-7",
+                    "G-9",
                     "sync-hygiene",
                     f"{rel} is {size // (1024 * 1024)} MB and is synced to every clone; ignore it if it should stay local",
                 )
@@ -1032,7 +1032,7 @@ def _sync_hygiene(inst: Instance, out):
             out.append(
                 Finding(
                     "WARN",
-                    "G-7",
+                    "G-9",
                     "sync-hygiene",
                     f"{rel} looks like a draft and is synced to every clone; move it into a declared directory, ignore it, or delete it",
                 )
@@ -1041,14 +1041,14 @@ def _sync_hygiene(inst: Instance, out):
 
 @check("sync-hooks", 7, since="0.4.0")
 def _sync_hooks(inst: Instance, out):
-    """Claude Code hooks, when configured, run the sync script [G-10]."""
+    """Claude Code hooks, when configured, run the sync script [G-12]."""
     path = inst.root / ".claude" / "settings.json"
     if not path.is_file():
         return
     try:
         settings = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        out.append(Finding("WARN", "G-10", "sync-hooks", f".claude/settings.json is unreadable: {exc}"))
+        out.append(Finding("WARN", "G-12", "sync-hooks", f".claude/settings.json is unreadable: {exc}"))
         return
     hooks = settings.get("hooks") if isinstance(settings, dict) else None
     hooks = hooks if isinstance(hooks, dict) else {}
@@ -1062,7 +1062,7 @@ def _sync_hooks(inst: Instance, out):
             out.append(
                 Finding(
                     "WARN",
-                    "G-10",
+                    "G-12",
                     "sync-hooks",
                     f".claude/settings.json has no {event} hook running scripts/sync.sh",
                 )
@@ -1070,7 +1070,7 @@ def _sync_hooks(inst: Instance, out):
 
 
 # --------------------------------------------------------------------------
-# Contract review [G-3]
+# Contract review [G-6]
 #
 # .megabrain/reviewed.json maps each reviewed contract-layer path to the git
 # blob id of its approved content. Blob ids rather than commit ids, because
@@ -1461,7 +1461,7 @@ def main(argv=None) -> int:
     verify.add_argument("--root", default=".", help="instance root (default: the working directory)")
     verify.set_defaults(func=cmd_lock_verify)
 
-    review = sub.add_parser("review", help="contract-layer review marker [G-3]")
+    review = sub.add_parser("review", help="contract-layer review marker [G-6]")
     review_sub = review.add_subparsers(dest="review_command", required=True)
 
     status = review_sub.add_parser("status", help="list contract-layer files changed since the last review")

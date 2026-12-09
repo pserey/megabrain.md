@@ -1,5 +1,5 @@
 #!/bin/sh
-# megabrain sync trigger installer [G-10].
+# megabrain sync trigger installer [G-12].
 #
 # Turns automatic sync on for this clone: sets `git config megabrain.sync
 # auto` and registers an OS timer that runs `scripts/sync.sh --auto` every

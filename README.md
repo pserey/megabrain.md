@@ -32,6 +32,8 @@ Instances created before 0.2.0 do not ship that procedure yet, so they need a on
 - **The manifest declares the instance.** Domains, entity directories and their archetypes, status vocabularies, integrations, and field types all live in `megabrain.md` frontmatter, so an agent learns your brain in one read.
 - **Procedures travel with the data.** How an agent briefs you, captures reading, completes work, or extends the brain is written down in `skills/core/`.
 - **Extension is a procedure.** To track something new, ask your agent to "start tracking X"; it routes to `extend-brain`, which updates the manifest and creates directories in the conforming order.
+- **Every machine stays current.** Turn on automatic sync per machine (ask your agent, or run `scripts/sync-install.sh`) and a timer commits, rebases, and pushes every couple of minutes on Linux, macOS, and Windows. Agent hooks sync at the start and end of each session. A conflict never blocks: the machine's work goes to a `sync/<machine>` branch and the agent resolves it with you.
+- **The rules stay yours.** Changes to the manifest, `AGENTS.md`, and procedures sync like everything else, but they stay pending in `.megabrain/reviewed.json` until you approve them.
 - **Conformance is checkable.** Every instance ships `scripts/doctor.sh`, which validates it against the `spec_version` it declares and reports violations by requirement identifier.
 
 ## Layout of this repository
@@ -45,6 +47,7 @@ Instances created before 0.2.0 do not ship that procedure yet, so they need a on
 | `MANAGED` | The managed-file set of this release |
 | `VERSION` | The spec version this tree builds |
 | `tools/build-release.sh` | Builds the release tarball |
+| `tests/` | Tests for the shipped scripts, run in CI on Linux, macOS, and Windows |
 
 ## Managed and instance-owned
 
