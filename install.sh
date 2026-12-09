@@ -159,6 +159,12 @@ python3 "$target_dir/scripts/megabrain.py" lock write \
     --managed-list "$payload/MANAGED" \
     | sed 's/^/  /'
 
+# A fresh install is, by definition, the reviewed contract layer [G-3].
+if [ -f "$target_dir/scripts/megabrain.py" ] && \
+        python3 "$target_dir/scripts/megabrain.py" --help 2>/dev/null | grep -q '{.*review.*}'; then
+    python3 "$target_dir/scripts/megabrain.py" review approve --root "$target_dir" | sed 's/^/  /'
+fi
+
 # --- first commit ----------------------------------------------------------
 
 git -C "$target_dir" add -A

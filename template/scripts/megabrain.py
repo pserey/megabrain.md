@@ -9,6 +9,7 @@ Subcommands
   doctor        validate the instance against the spec_version it declares
   lock write    stamp .megabrain/lock.json (installer and upgrade only, [D-5])
   lock verify   report managed-file drift against the lock
+  review        status, diff, or approve contract-layer changes [G-3]
 
 Only the Python standard library is used, so an instance needs nothing but a
 python3 on PATH.
@@ -21,6 +22,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -28,6 +30,13 @@ from pathlib import Path
 LOCK_PATH = Path(".megabrain/lock.json")
 MANIFEST_PATH = Path("megabrain.md")
 AGENTS_PATH = Path("AGENTS.md")
+REVIEW_PATH = Path(".megabrain/reviewed.json")
+
+# The reviewed set of the contract layer [G-3]: the manifest, the agent root,
+# every procedure under the declared skills root, and the harness shims that
+# shape what an agent does -- hook configuration above all, since it runs
+# commands. Managed tooling is covered by the lock hashes instead.
+REVIEWED_ROOT_FILES = ["megabrain.md", "AGENTS.md", "CLAUDE.md", ".claude/settings.json"]
 
 ARCHETYPES = {
     "ephemeral_work_item",
@@ -484,6 +493,23 @@ def _lock_present(inst: Instance, out):
         )
 
 
+@check("review-marker", 1, since="0.4.0")
+def _review_marker(inst: Instance, out):
+    path = inst.root / REVIEW_PATH
+    if not path.is_file():
+        out.append(Finding("MUST", "G-3", "review-marker", ".megabrain/reviewed.json is missing"))
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        out.append(Finding("MUST", "G-3", "review-marker", f".megabrain/reviewed.json is unreadable: {exc}"))
+        return
+    if not isinstance(data, dict) or not isinstance(data.get("files"), dict):
+        out.append(
+            Finding("MUST", "G-3", "review-marker", ".megabrain/reviewed.json has no 'files' map of path to blob id")
+        )
+
+
 # ---- Item 2: declaration --------------------------------------------------
 
 
@@ -920,6 +946,237 @@ def _managed_hashes(inst: Instance, out):
             )
 
 
+@check("contract-review", 6, since="0.4.0")
+def _contract_review(inst: Instance, out):
+    """Report contract-layer files that differ from the review marker [G-3].
+
+    Pending review is a warning, not a violation: synchronized contract
+    changes are expected, and the marker exists to keep them visible until
+    the user approves them.
+    """
+    reviewed = read_review_marker(inst.root)
+    if reviewed is None:
+        return  # review-marker reports the missing file
+    try:
+        pending = review_pending(inst, reviewed)
+    except ReviewError as exc:
+        out.append(Finding("WARN", "G-3", "contract-review", f"could not compare against the marker: {exc}"))
+        return
+    for state, rel in pending:
+        out.append(
+            Finding("WARN", "G-3", "contract-review", f"{rel} is {state} since the last review; awaiting approval")
+        )
+
+
+# --------------------------------------------------------------------------
+# Contract review [G-3]
+#
+# .megabrain/reviewed.json maps each reviewed contract-layer path to the git
+# blob id of its approved content. Blob ids rather than commit ids, because
+# the sync script rebases unpushed commits and a commit id would not survive
+# that; blob ids rather than sha256, because git keeps the blobs, so the
+# approved content can be shown again in a diff. Hashing goes through
+# `git hash-object`, so line-ending filters apply exactly as they do to
+# committed content.
+# --------------------------------------------------------------------------
+
+
+class ReviewError(RuntimeError):
+    pass
+
+
+def _git(root: Path, *args: str, stdin: str | None = None) -> str:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), *args],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        raise ReviewError(f"git could not be run: {exc}") from exc
+    if result.returncode != 0:
+        raise ReviewError(result.stderr.strip() or f"git {args[0]} failed")
+    return result.stdout
+
+
+def skills_root(inst: Instance) -> str:
+    skills = inst.manifest.get("skills") if isinstance(inst.manifest, dict) else None
+    if isinstance(skills, dict) and skills.get("root"):
+        return str(skills["root"]).strip("/")
+    return "skills"
+
+
+def reviewed_paths(inst: Instance):
+    """The contract-layer paths present in the working tree, sorted.
+
+    Ignored files are left out: they never leave this clone, so there is
+    nothing synchronized to review, and HEAD could never record them.
+    """
+    paths = [rel for rel in REVIEWED_ROOT_FILES if (inst.root / rel).is_file()]
+    base = inst.root / skills_root(inst)
+    if base.is_dir():
+        for path in base.rglob("*"):
+            if path.is_file() and path.name != ".gitkeep":
+                paths.append(path.relative_to(inst.root).as_posix())
+    paths = sorted(set(paths))
+    if not paths:
+        return paths
+    try:
+        ignored = set(_git(inst.root, "check-ignore", "--stdin", stdin="\n".join(paths) + "\n").split("\n"))
+    except ReviewError:
+        ignored = set()  # check-ignore exits 1 when nothing is ignored
+    return [rel for rel in paths if rel not in ignored]
+
+
+def hash_paths(root: Path, paths, write: bool = False) -> dict:
+    if not paths:
+        return {}
+    args = ["hash-object", "--stdin-paths"] + (["-w"] if write else [])
+    ids = _git(root, *args, stdin="\n".join(paths) + "\n").split()
+    return dict(zip(paths, ids))
+
+
+def head_blobs(inst: Instance) -> dict:
+    """The reviewed set as committed at HEAD."""
+    listing = _git(
+        inst.root, "ls-tree", "-r", "HEAD", "--", *REVIEWED_ROOT_FILES, skills_root(inst)
+    )
+    blobs = {}
+    for line in listing.splitlines():
+        meta, _, rel = line.partition("\t")
+        parts = meta.split()
+        if len(parts) == 3 and parts[1] == "blob" and not rel.endswith("/.gitkeep") and rel != ".gitkeep":
+            blobs[rel] = parts[2]
+    return blobs
+
+
+def read_review_marker(root: Path):
+    path = root / REVIEW_PATH
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    files = data.get("files") if isinstance(data, dict) else None
+    return files if isinstance(files, dict) else None
+
+
+def write_review_marker(root: Path, files: dict):
+    payload = {
+        "reviewed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "files": dict(sorted(files.items())),
+    }
+    target = root / REVIEW_PATH
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
+def review_pending(inst: Instance, reviewed: dict):
+    """(state, path) for every reviewed-set path that differs from the marker."""
+    current = hash_paths(inst.root, reviewed_paths(inst))
+    pending = []
+    for rel in sorted(set(current) | set(reviewed)):
+        if rel not in reviewed:
+            pending.append(("added", rel))
+        elif rel not in current:
+            pending.append(("removed", rel))
+        elif current[rel] != reviewed[rel]:
+            pending.append(("changed", rel))
+    return pending
+
+
+def _review_context(args):
+    root = Path(args.root).resolve()
+    inst = Instance(root)
+    reviewed = read_review_marker(root)
+    return root, inst, reviewed
+
+
+def cmd_review_status(args) -> int:
+    root, inst, reviewed = _review_context(args)
+    if reviewed is None:
+        print("error: no readable .megabrain/reviewed.json", file=sys.stderr)
+        return 2
+    try:
+        pending = review_pending(inst, reviewed)
+    except ReviewError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    for state, rel in pending:
+        print(f"{state:<8} {rel}")
+    if not pending:
+        print("clean    the contract layer matches the last review")
+    return 0
+
+
+def cmd_review_diff(args) -> int:
+    import difflib
+
+    root, inst, reviewed = _review_context(args)
+    if reviewed is None:
+        print("error: no readable .megabrain/reviewed.json", file=sys.stderr)
+        return 2
+    try:
+        pending = review_pending(inst, reviewed)
+    except ReviewError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    wanted = set(args.paths)
+    for state, rel in pending:
+        if wanted and rel not in wanted:
+            continue
+        old = []
+        if state != "added":
+            try:
+                old = _git(root, "cat-file", "-p", reviewed[rel]).splitlines(keepends=True)
+            except ReviewError:
+                print(f"--- {rel}: the reviewed content ({reviewed[rel][:12]}) is not in this clone's history")
+                continue
+        new = []
+        if state != "removed":
+            new = (root / rel).read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+        sys.stdout.writelines(
+            difflib.unified_diff(old, new, fromfile=f"reviewed/{rel}", tofile=f"current/{rel}")
+        )
+    return 0
+
+
+def cmd_review_approve(args) -> int:
+    root, inst, reviewed = _review_context(args)
+    try:
+        if args.from_head:
+            approved = head_blobs(inst)
+            write_review_marker(root, approved)
+            print(f"approved the contract layer as committed at HEAD ({len(approved)} files)")
+            return 0
+        current = hash_paths(root, reviewed_paths(inst), write=True)
+    except ReviewError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.paths:
+        if reviewed is None:
+            print("error: no readable .megabrain/reviewed.json to approve paths into", file=sys.stderr)
+            return 2
+        updated = dict(reviewed)
+        for rel in args.paths:
+            if rel in current:
+                updated[rel] = current[rel]
+            elif rel in updated:
+                del updated[rel]
+            else:
+                print(f"error: {rel} is not in the reviewed set", file=sys.stderr)
+                return 2
+        write_review_marker(root, updated)
+        print(f"approved {len(args.paths)} path(s)")
+        return 0
+    write_review_marker(root, current)
+    print(f"approved the contract layer as it is in the working tree ({len(current)} files)")
+    return 0
+
+
 # --------------------------------------------------------------------------
 # Lock file
 # --------------------------------------------------------------------------
@@ -1102,6 +1359,26 @@ def main(argv=None) -> int:
     verify = lock_sub.add_parser("verify", help="report managed-file drift")
     verify.add_argument("--root", default=".", help="instance root (default: the working directory)")
     verify.set_defaults(func=cmd_lock_verify)
+
+    review = sub.add_parser("review", help="contract-layer review marker [G-3]")
+    review_sub = review.add_subparsers(dest="review_command", required=True)
+
+    status = review_sub.add_parser("status", help="list contract-layer files changed since the last review")
+    status.add_argument("--root", default=".", help="instance root (default: the working directory)")
+    status.set_defaults(func=cmd_review_status)
+
+    diff = review_sub.add_parser("diff", help="show what changed since the last review")
+    diff.add_argument("--root", default=".", help="instance root (default: the working directory)")
+    diff.add_argument("paths", nargs="*", help="limit to these paths")
+    diff.set_defaults(func=cmd_review_diff)
+
+    approve = review_sub.add_parser(
+        "approve", help="record the current contract layer as reviewed (only on the user's say-so)"
+    )
+    approve.add_argument("--root", default=".", help="instance root (default: the working directory)")
+    approve.add_argument("--from-head", action="store_true", help="approve the state committed at HEAD instead")
+    approve.add_argument("paths", nargs="*", help="approve only these paths")
+    approve.set_defaults(func=cmd_review_approve)
 
     args = parser.parse_args(argv)
     return args.func(args)

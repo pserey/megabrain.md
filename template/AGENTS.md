@@ -31,6 +31,7 @@ file write it covers.
 | Setting up this brain for the first time, "set up my brain", "I'm new here", "make this mine", "onboard me" | `skills/core/onboard.md` |
 | Starting to track something new, adding a domain or entity type, setting up an integration | `skills/core/extend-brain.md` |
 | Upgrading this brain, moving to a newer spec version, installing a release | `skills/core/upgrade.md` |
+| Reviewing or approving changes to how the brain works, "what changed in the rules", "approve the pending changes", `contract-review` warnings | `skills/core/review-contract.md` |
 
 ## The re-read rule
 

@@ -25,6 +25,10 @@ jobs:
       - name: Sync script
         run: sh tests/sync-test.sh
 
+      - name: Contract review marker
+        if: runner.os != 'Windows'
+        run: sh tests/review-test.sh
+
       - name: Installer help and argument checks
         run: |
           sh template/scripts/sync-install.sh --help >/dev/null
