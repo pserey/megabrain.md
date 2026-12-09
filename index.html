@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>megabrain.md</title>
-<meta name="description" content="A git repository of plain Markdown files you keep as a second brain, and that AI agents read and write as a first-class client.">
+<meta name="description" content="A second brain you keep in a private git repository of plain Markdown files, and that your AI agent reads and writes for you.">
 <style>
   :root { color-scheme: light dark; --fg: #16181d; --muted: #5c6270; --bg: #fdfdfc; --line: #e3e3e0; --accent: #3d5afe; --code-bg: #f4f4f2; }
   @media (prefers-color-scheme: dark) { :root { --fg: #e8e8e6; --muted: #9aa0ab; --bg: #16181d; --line: #2b2e36; --accent: #8c9eff; --code-bg: #1e2128; } }
@@ -33,21 +33,18 @@
   <h1>megabrain.md</h1>
   <p class="tag">&ldquo;Megabrain, ativar.&rdquo;</p>
 
-  <p>A git repository of plain Markdown files that you keep as a second brain, and that AI agents read and write as a first-class client. No database, no app, no build step &mdash; the files are the source of truth.</p>
+  <p>A second brain you keep in a private git repository of plain Markdown files, and that your AI agent reads and writes for you. No database, no app, no build step. The files are the source of truth.</p>
 
   <h2>Install</h2>
   <pre><code>curl -fsSL https://megabrain.serey.uk/install.sh | bash</code></pre>
   <p class="note">Creates <code>./megabrain</code> as a private git repository with no fork relationship to this project. Read <a href="install.sh">the script</a> before you pipe it anywhere.</p>
-
-  <h2>The agent is the operator</h2>
-  <p>You can edit every file by hand, but a megabrain is designed to be driven by an agent. Point yours at the repository: <code>AGENTS.md</code> routes what you ask for to a procedure in <code>skills/</code>, and those procedures travel with your data rather than living in one vendor's account.</p>
-  <p>Upgrades work the same way. There is no manual upgrade path &mdash; you ask your agent to upgrade the brain, and it checks conformance, tags a rollback point, applies each migration in order, and checks again.</p>
+  <p>Then open your agent in the new repository and say <code>Set up my brain.</code> It interviews you about what you want to track and builds the brain around your answers.</p>
 
   <h2>Read</h2>
   <ul>
     <li><a href="https://github.com/pserey/megabrain.md">Source on GitHub</a></li>
-    <li><a href="https://github.com/pserey/megabrain.md/blob/main/docs/SPEC.md">The specification</a> &mdash; what makes a repository a megabrain</li>
-    <li><a href="https://github.com/pserey/megabrain.md/blob/main/migrations/0.2.0/BOOTSTRAP.md">Upgrading a 0.1.0 instance</a></li>
+    <li><a href="https://github.com/pserey/megabrain.md/blob/main/docs/USER-GUIDE.md">User guide</a>: setup, sync, integrations, and upgrades</li>
+    <li><a href="https://github.com/pserey/megabrain.md/blob/main/docs/SPEC.md">The specification</a>: what makes a repository a megabrain</li>
     <li><a href="https://github.com/pserey/megabrain.md/releases">Releases</a></li>
   </ul>
 
