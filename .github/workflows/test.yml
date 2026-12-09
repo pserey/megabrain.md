@@ -1,0 +1,34 @@
+name: test
+
+# The sync script has to behave the same under Linux's, macOS's, and Git for
+# Windows' shells, so its tests run on all three.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  sync:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sync script
+        run: sh tests/sync-test.sh
+
+      - name: Installer help and argument checks
+        run: |
+          sh template/scripts/sync-install.sh --help >/dev/null
+          if sh template/scripts/sync-install.sh --interval 0; then
+            echo "--interval 0 was accepted" >&2
+            exit 1
+          fi

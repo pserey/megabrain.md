@@ -12,6 +12,8 @@
 
 scripts/doctor.sh
 scripts/megabrain.py
+scripts/sync-install.sh
+scripts/sync.sh
 skills/core/add-item.md
 skills/core/briefing.md
 skills/core/capture.md
