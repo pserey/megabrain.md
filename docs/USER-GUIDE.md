@@ -5,7 +5,7 @@ This guide covers day-to-day use of a megabrain at specification version 0.4.0: 
 ## Install
 
 ```bash
-curl -fsSL https://megabrain.serey.uk/install.sh | bash
+curl -fsSL https://megabrain.pserey.dev/install.sh | bash
 ```
 
 The installer creates `./megabrain`, a plain private git repository with no fork relationship to this one. It asks nothing. It needs `tar`, `git`, `python3`, and either `curl` or `wget`.

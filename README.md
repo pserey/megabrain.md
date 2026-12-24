@@ -22,7 +22,7 @@ Two people with nothing in common can both use one: an engineer who also studies
 1. Install a brain:
 
    ```bash
-   curl -fsSL https://megabrain.serey.uk/install.sh | bash
+   curl -fsSL https://megabrain.pserey.dev/install.sh | bash
    ```
 
    This creates `./megabrain`, a private git repository. Pass `--dir ~/brain` to put it somewhere else. You can also hand this command to your agent and let it run it.
